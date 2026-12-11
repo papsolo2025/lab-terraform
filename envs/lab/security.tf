@@ -3,7 +3,7 @@
 #   you (my_ip_cidr) -> SSH on all servers, Jenkins UI, Nexus/SonarQube UIs, nginx
 #   Jenkins          -> SSH on all servers (patching/Ansible jobs), Nexus 8081, SonarQube 9000,
 #                       PostgreSQL 5432 (secret sync, DR drill), EKS API 443 (rule in eks.tf)
-#   EKS nodes/pods   -> node_exporter 9100 on all servers (Prometheus), PostgreSQL 5432 (orders-api)
+#   EKS nodes/pods   -> node_exporter 9100 on all servers (Prometheus), Nexus 8081 / SonarQube 9000 (blackbox probes), PostgreSQL 5432 (orders-api)
 # Rules use security groups as the source wherever the caller is an AWS resource, so a new server
 # in the VPC gets no access until it is given the right group.
 
@@ -30,6 +30,8 @@ locals {
     servers_metrics_from_eks = { sg = aws_security_group.role["servers"].id, port = 9100, source = module.eks.node_security_group_id, why = "Prometheus scrapes node_exporter" }
     tools_nexus_from_jenkins = { sg = aws_security_group.role["tools"].id, port = 8081, source = aws_security_group.role["jenkins"].id, why = "CI publishes artifacts" }
     tools_sonar_from_jenkins = { sg = aws_security_group.role["tools"].id, port = 9000, source = aws_security_group.role["jenkins"].id, why = "CI quality gate" }
+    tools_nexus_from_eks     = { sg = aws_security_group.role["tools"].id, port = 8081, source = module.eks.node_security_group_id, why = "Blackbox probe: Nexus health" }
+    tools_sonar_from_eks     = { sg = aws_security_group.role["tools"].id, port = 9000, source = module.eks.node_security_group_id, why = "Blackbox probe: SonarQube health" }
     db_from_eks_nodes        = { sg = aws_security_group.db.id, port = 5432, source = module.eks.node_security_group_id, why = "orders-api pods" }
     db_from_jenkins          = { sg = aws_security_group.db.id, port = 5432, source = aws_security_group.role["jenkins"].id, why = "secret sync and DR drill" }
   }
