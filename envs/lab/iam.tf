@@ -96,3 +96,27 @@ resource "aws_iam_instance_profile" "jenkins" {
   name = "${var.project}-jenkins"
   role = aws_iam_role.jenkins.name
 }
+
+# daily-health-check reads Docker container status on the lab servers through SSM Run Command
+# (lab-ops postmortem 2026-12-10 action 2). Only AWS-RunShellScript, only on lab instances.
+data "aws_iam_policy_document" "jenkins_ssm" {
+  statement {
+    sid     = "RunShellScriptOnLabServers"
+    actions = ["ssm:SendCommand"]
+    resources = concat(
+      [for s in aws_instance.server : s.arn],
+      ["arn:aws:ssm:${var.region}::document/AWS-RunShellScript"]
+    )
+  }
+  statement {
+    sid       = "ReadCommandResults"
+    actions   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "jenkins_ssm" {
+  name   = "jenkins-ssm-health-check"
+  role   = aws_iam_role.jenkins.id
+  policy = data.aws_iam_policy_document.jenkins_ssm.json
+}
