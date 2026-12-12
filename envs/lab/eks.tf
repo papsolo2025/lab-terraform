@@ -5,6 +5,10 @@ module "eks" {
   name               = var.cluster_name
   kubernetes_version = var.kubernetes_version
 
+  # Control-plane logs: keep only the audit trail (99.7% of volume, the security record), 14-day retention.
+  enabled_log_types                      = ["audit"]
+  cloudwatch_log_group_retention_in_days = 14
+
   # Public endpoint for your laptop only; everything inside the VPC (nodes, Jenkins) uses the private endpoint.
   endpoint_public_access       = true
   endpoint_public_access_cidrs = [var.my_ip_cidr]
