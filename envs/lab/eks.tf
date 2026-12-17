@@ -63,6 +63,17 @@ module "eks" {
       min_size     = 1
       max_size     = 4
       desired_size = 2
+
+      # Tags for the EC2 instances and disks the node group launches. Provider default_tags
+      # don't reach them (they're created by an Auto Scaling group from a launch template).
+      # No Project tag on purpose: the lab scripts and Ansible inventory select servers by
+      # Project=devops-lab, and EKS nodes must not be stopped or patched like pets.
+      tags = {
+        Owner       = var.owner
+        Environment = "lab"
+        ManagedBy   = "terraform"
+        Component   = "eks-node"
+      }
     }
   }
 

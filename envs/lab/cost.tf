@@ -18,7 +18,8 @@ resource "aws_budgets_budget" "lab" {
   }
 }
 
-# ---------- Safety net: stop every lab EC2 instance at 23:00 local time ----------
+# ---------- Safety net at 23:00 local time: stop the EC2 servers, scale EKS nodes to 0, stop RDS ----------
+# (the same three things cost/lab-stop.sh does, so a forgotten evening costs nothing extra)
 data "aws_iam_policy_document" "scheduler_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -45,6 +46,16 @@ resource "aws_iam_role_policy" "scheduler" {
       Effect   = "Allow"
       Action   = ["ec2:StopInstances"]
       Resource = [for s in aws_instance.server : s.arn]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["eks:UpdateNodegroupConfig"]
+        Resource = [module.eks.eks_managed_node_groups["default"].node_group_arn]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["rds:StopDBInstance"]
+        Resource = [aws_db_instance.orders.arn]
     }]
   })
 }
@@ -65,5 +76,43 @@ resource "aws_scheduler_schedule" "nightly_stop" {
     input = jsonencode({
       InstanceIds = [for s in aws_instance.server : s.id]
     })
+  }
+}
+
+resource "aws_scheduler_schedule" "nightly_nodes_to_zero" {
+  count                        = var.enable_nightly_stop ? 1 : 0
+  name                         = "${var.project}-nightly-nodes-to-zero"
+  schedule_expression          = "cron(0 23 * * ? *)"
+  schedule_expression_timezone = var.timezone
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:eks:updateNodegroupConfig"
+    role_arn = aws_iam_role.scheduler[0].arn
+    input = jsonencode({
+      ClusterName   = module.eks.cluster_name
+      NodegroupName = element(split(":", module.eks.eks_managed_node_groups["default"].node_group_id), 1)
+      ScalingConfig = { MinSize = 0, MaxSize = 4, DesiredSize = 0 }
+    })
+  }
+}
+
+resource "aws_scheduler_schedule" "nightly_rds_stop" {
+  count                        = var.enable_nightly_stop ? 1 : 0
+  name                         = "${var.project}-nightly-rds-stop"
+  schedule_expression          = "cron(0 23 * * ? *)"
+  schedule_expression_timezone = var.timezone
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:rds:stopDBInstance"
+    role_arn = aws_iam_role.scheduler[0].arn
+    input    = jsonencode({ DbInstanceIdentifier = aws_db_instance.orders.identifier })
   }
 }
